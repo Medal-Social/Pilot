@@ -31,6 +31,12 @@ jobs:
     if: |
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    # A newer result for the same PR supersedes an older one. Comment and
+    # manual runs carry no PR number in the event, so they are not grouped; the
+    # stale-head check below still stops a run whose PR has moved on.
+    concurrency:
+      group: changeset-publish-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     environment:
       name: automation

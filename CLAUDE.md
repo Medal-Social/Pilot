@@ -39,7 +39,7 @@ admin imports on pre-existing files) are tolerated; errors block. Don't use
 - **Lint**: Biome (strict, matching medal-monorepo)
 - **Release**: Changesets + GitHub Actions with npm trusted publishing/OIDC
 
-Release workflows must use GitHub OIDC trusted publishing and provenance for npm. Do not add `NPM_TOKEN` or separate `RELEASE_APP_*` credentials; when a workflow needs a bot token, give the job `environment: automation` and use the shared GitHub App secrets stored there (`MEDAL_APPROVALS_APP_ID` and `MEDAL_APPROVALS_PRIVATE_KEY`). Never store an App key as a repository secret: any pushed branch can read those. The `automation` environment only serves protected branches and release tags.
+Release workflows must use GitHub OIDC trusted publishing and provenance for npm. Do not add `NPM_TOKEN` or separate `RELEASE_APP_*` credentials; when a workflow needs a bot token, give the job `environment: automation` and use the shared GitHub App secrets stored there (`MEDAL_APPROVALS_APP_ID` and `MEDAL_APPROVALS_PRIVATE_KEY`). The publishing job in `release.yml` is the one exception: it must stay in `npm`, which holds the same two secrets. Never store an App key as a repository secret: any pushed branch can read those. The `automation` environment only serves protected branches and release tags.
 
 ## Code Conventions
 
