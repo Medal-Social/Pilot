@@ -11,6 +11,11 @@ permissions: {}
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # The Cloudflare token lives only in the `deploy` environment (prod only).
+    # A workflow pushed on any other branch cannot read it.
+    environment:
+      name: deploy
+      deployment: false
     permissions:
       contents: read
     steps:
@@ -29,3 +34,5 @@ jobs:
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # Makes the deploy deterministic if the token ever sees more than one account.
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

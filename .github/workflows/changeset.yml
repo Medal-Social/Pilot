@@ -9,10 +9,11 @@ name: Changeset Automation
 #   * `/changeset` comments are honoured only from OWNER / MEMBER / COLLABORATOR.
 #   * The `classify` job runs the PR code with a read-only GITHUB_TOKEN, no
 #     secrets, no persisted git credentials and no dependency install.
-#   * The `publish` job never executes PR code. It applies the generated patch
-#     only after validating that it touches nothing but this PR's
-#     `.changeset/auto-<pr>-*.md` files, and mints the GitHub App token right
-#     before pushing / commenting.
+#   * This workflow holds no credentials. It uploads the classifier's result
+#     as an artifact, and `changeset-publish.yml` picks it up through
+#     `workflow_run`. That workflow always runs from the default branch, which
+#     is the only place the GitHub App key can be read, and it never executes
+#     PR code.
 
 on:
   pull_request:
@@ -55,11 +56,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      number: ${{ steps.pr.outputs.number }}
-      head_ref: ${{ steps.pr.outputs.head_ref }}
-      head_sha: ${{ steps.pr.outputs.head_sha }}
-      exit_code: ${{ steps.classify.outputs.exit_code }}
     steps:
       - name: Resolve PR and reject fork heads
         id: pr
@@ -135,171 +131,29 @@ jobs:
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit 0
 
-      - name: Export changeset patch
-        if: steps.classify.outputs.exit_code == '1'
+      # Hand the result to `changeset-publish.yml`. Everything in this artifact
+      # was produced next to PR code, so the publish workflow re-validates all
+      # of it before acting.
+      - name: Export result for the publish workflow
+        env:
+          PR_NUM: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+          EXIT_CODE: ${{ steps.classify.outputs.exit_code }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/changeset-patch"
-          git add -A -- .changeset/
-          git diff --cached --binary --no-renames > "$RUNNER_TEMP/changeset-patch/changeset.patch"
+          out="$RUNNER_TEMP/changeset-result"
+          mkdir -p "$out"
+          jq -n --arg number "$PR_NUM" --arg head_sha "$HEAD_SHA" --arg exit_code "${EXIT_CODE:-0}" \
+            '{number: $number, head_sha: $head_sha, exit_code: $exit_code}' > "$out/meta.json"
+          if [ "${EXIT_CODE:-0}" = '1' ]; then
+            git add -A -- .changeset/
+            git diff --cached --binary --no-renames > "$out/changeset.patch"
+          fi
 
-      - name: Upload changeset patch
-        if: steps.classify.outputs.exit_code == '1'
+      - name: Upload result
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: changeset-patch
-          path: ${{ runner.temp }}/changeset-patch/changeset.patch
+          name: changeset-result
+          path: ${{ runner.temp }}/changeset-result
           retention-days: 1
           if-no-files-found: error
-
-  publish:
-    needs: classify
-    if: ${{ !cancelled() && needs.classify.outputs.number != '' }}
-    # Separate group from classify: an older run's publish must not be able to
-    # cancel a newer run's classify. A newer publish still supersedes an older one.
-    concurrency:
-      group: changeset-publish-${{ needs.classify.outputs.number }}
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        if: needs.classify.outputs.exit_code == '1'
-        with:
-          fetch-depth: 0
-          ref: ${{ needs.classify.outputs.head_sha }}
-          persist-credentials: false
-
-      - name: Download changeset patch
-        if: needs.classify.outputs.exit_code == '1'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: changeset-patch
-          path: ${{ runner.temp }}/changeset-patch
-
-      # The patch comes from a job that ran PR code, so only accept regular
-      # files matching this PR's auto changeset naming scheme.
-      - name: Validate & commit changeset patch
-        id: commit
-        if: needs.classify.outputs.exit_code == '1'
-        env:
-          PR_NUM: ${{ needs.classify.outputs.number }}
-        run: |
-          set -euo pipefail
-          patch="$RUNNER_TEMP/changeset-patch/changeset.patch"
-          if [ ! -s "$patch" ]; then
-            echo 'No changeset diff to commit.'
-            exit 0
-          fi
-          git apply --check --index "$patch"
-          git apply --index "$patch"
-          allowed="^\\.changeset/auto-${PR_NUM}-[A-Za-z0-9._-]+\\.md$"
-          while IFS=$'\t' read -r meta path; do
-            new_mode=$(cut -d' ' -f2 <<<"${meta#:}")
-            if ! [[ "$path" =~ $allowed ]]; then
-              echo "::error::Patch touches a disallowed path: $path"
-              exit 1
-            fi
-            if [ "$new_mode" != '100644' ] && [ "$new_mode" != '000000' ]; then
-              echo "::error::Patch sets a disallowed file mode ($new_mode) on $path"
-              exit 1
-            fi
-          done < <(git diff --cached --raw --no-renames)
-          if git diff --cached --quiet; then
-            echo 'No changeset diff to commit.'
-            exit 0
-          fi
-          git config user.name 'medal-bot[bot]'
-          git config user.email 'medal-bot[bot]@users.noreply.github.com'
-          git commit --no-verify -m "chore: update changeset [skip-ci]"
-          echo 'committed=true' >> "$GITHUB_OUTPUT"
-
-      - name: Generate token from Medal Bot app
-        id: app-token
-        if: ${{ !cancelled() }}
-        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v4
-        with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      - name: Push changeset with retry
-        id: push
-        if: steps.commit.outputs.committed == 'true'
-        env:
-          HEAD_REF: ${{ needs.classify.outputs.head_ref }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          # Authenticate only these git invocations; nothing is written to config.
-          authed_git() {
-            GIT_CONFIG_COUNT=1 \
-            GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' \
-            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
-              git "$@"
-          }
-          for attempt in 1 2 3; do
-            if authed_git push --no-verify origin "HEAD:refs/heads/$HEAD_REF"; then
-              echo "Pushed on attempt $attempt"
-              exit 0
-            fi
-            echo "Push attempt $attempt failed; rebasing and retrying..."
-            sleep_time=$((2 * 3 ** (attempt - 1)))
-            sleep "$sleep_time"
-            authed_git fetch origin "$HEAD_REF"
-            git rebase --no-verify FETCH_HEAD || git rebase --abort || true
-          done
-          echo '::warning::Changeset push failed after 3 attempts; please run /changeset on the PR.'
-          exit 1
-
-      - name: Post/update sticky PR comment
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUM: ${{ needs.classify.outputs.number }}
-          EXIT_CODE: ${{ needs.classify.outputs.exit_code }}
-          COMMIT_OUTCOME: ${{ steps.commit.outcome }}
-          PUSH_OUTCOME: ${{ steps.push.outcome }}
-        run: |
-          set -euo pipefail
-          marker='<!-- changeset-bot -->'
-          retry_hint="Comment \`/changeset\` to retry, or add one with \`pnpm changeset\`."
-          case "${EXIT_CODE:-0}" in
-            0) body_line='No changeset needed.' ;;
-            1) body_line='Changeset generated and pushed.' ;;
-            2) body_line='Could not auto-classify — AI fallback invoked.' ;;
-            *) body_line="The changeset could not be prepared. $retry_hint" ;;
-          esac
-          if [ "${EXIT_CODE:-0}" = '1' ] &&
-            { [ "$COMMIT_OUTCOME" = 'failure' ] || [ "$PUSH_OUTCOME" = 'failure' ]; }; then
-            body_line="The changeset could not be pushed. $retry_hint"
-          fi
-          {
-            printf '%s\n' "$marker"
-            printf '### Changeset bot\n\n'
-            printf '%s\n\n' "$body_line"
-            cat <<'EOF'
-          <details><summary>Commands</summary>
-
-          - `/changeset` — regenerate
-          - `/changeset patch: fix X` — override type and description
-          - `/skip-changeset` — declare no changeset needed
-
-          Labels: `no-changeset`, `patch`, `minor`, `major`.
-
-          </details>
-          EOF
-          } > "$RUNNER_TEMP/changeset-bot-body.md"
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUM/comments" --paginate \
-            --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id" || echo '')
-          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" \
-              -F "body=@$RUNNER_TEMP/changeset-bot-body.md"
-          else
-            gh pr comment "$PR_NUM" --body-file "$RUNNER_TEMP/changeset-bot-body.md"
-          fi
