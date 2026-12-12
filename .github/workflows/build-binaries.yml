@@ -98,6 +98,12 @@ jobs:
     # Skips only if the workflow itself was cancelled or the tag is not a pilot release.
     if: ${{ !cancelled() && startsWith(github.event.release.tag_name, '@medalsocial/pilot@') }}
     runs-on: ubuntu-latest
+    # App keys live only in the `automation` environment, which accepts the
+    # protected branches and release tags. A workflow pushed on any other branch
+    # cannot read them.
+    environment:
+      name: automation
+      deployment: false
     # The asset upload uses a short-lived app token scoped to this repository
     # and to contents: write, so GITHUB_TOKEN stays read-only.
     permissions:
@@ -107,8 +113,8 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
         with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.MEDAL_APPROVALS_APP_ID }}
+          private-key: ${{ secrets.MEDAL_APPROVALS_PRIVATE_KEY }}
           permission-contents: write
 
       - name: Download all artifacts
@@ -137,6 +143,12 @@ jobs:
     needs: upload-release
     if: startsWith(github.event.release.tag_name, '@medalsocial/pilot@')
     runs-on: ubuntu-latest
+    # App keys live only in the `automation` environment, which accepts the
+    # protected branches and release tags. A workflow pushed on any other branch
+    # cannot read them.
+    environment:
+      name: automation
+      deployment: false
     permissions:
       contents: read
     steps:
@@ -148,8 +160,8 @@ jobs:
         id: tap-token
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
         with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.MEDAL_APPROVALS_APP_ID }}
+          private-key: ${{ secrets.MEDAL_APPROVALS_PRIVATE_KEY }}
           owner: Medal-Social
           repositories: homebrew-pilot
 
@@ -163,8 +175,8 @@ jobs:
         continue-on-error: true
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
         with:
-          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: Medal-Social
           repositories: homebrew-pilot
 
