@@ -1,5 +1,13 @@
 # @medalsocial/pilot
 
+## 0.7.6
+
+### Patch Changes
+
+- [#204](https://github.com/Medal-Social/Pilot/pull/204) [`aacc512`](https://github.com/Medal-Social/Pilot/commit/aacc512766b2621a8c2795a51e973207ab884a25) Thanks [@medal-approvals](https://github.com/apps/medal-approvals)! - Require ws 8.23 or later, which fixes a memory-exhaustion denial of service from unbounded automatic pong replies (GHSA-37g9-w4hg-h9qr).
+  
+  Refs: [#203](https://github.com/Medal-Social/Pilot/issues/203)
+
 ## 0.7.5
 
 ### Patch Changes
