@@ -3,6 +3,8 @@ packages:
   - "packages/plugins/*"
 allowBuilds:
   esbuild: true
+# Wait 3 days before installing a newly published version.
+minimumReleaseAge: 4320
 
 # Transitive-only advisories: nothing here is declared directly, so an override is
 # the only way to move them. Caret (tilde for 0.x) keeps each package inside its
