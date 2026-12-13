@@ -2,6 +2,6 @@
 "@medalsocial/pilot": patch
 ---
 
-move to Node 26 LTS
+Support Node 26 LTS (engines now >=24 <27)
 
 Refs: #205
