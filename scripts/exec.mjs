@@ -49,3 +49,19 @@ export function exec(cmd, args, opts = {}) {
     throw error;
   }
 }
+
+/**
+ * Builds the command that re-runs the pnpm which launched this script.
+ *
+ * `npm_execpath` is a JavaScript entry point up to pnpm 11 and a native binary
+ * from pnpm 12 on, so only a `.js`/`.cjs`/`.mjs` path goes through Node.
+ *
+ * @param {string | undefined} npmExecPath - Usually `process.env.npm_execpath`.
+ * @param {string} nodePath - Usually `process.execPath`.
+ * @returns {{ command: string, args: string[] }}
+ */
+export function pnpmInvocation(npmExecPath, nodePath) {
+  if (!npmExecPath) return { command: 'pnpm', args: [] };
+  if (/\.[cm]?js$/.test(npmExecPath)) return { command: nodePath, args: [npmExecPath] };
+  return { command: npmExecPath, args: [] };
+}
