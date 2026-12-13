@@ -1,4 +1,4 @@
-import { exec } from './exec.mjs';
+import { exec, pnpmInvocation } from './exec.mjs';
 
 const stagedFiles = exec('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR'])
   .split('\n')
@@ -9,12 +9,8 @@ if (stagedFiles.length === 0) {
   process.exit(0);
 }
 
-const npmExecPath = process.env.npm_execpath;
-const command = npmExecPath ? process.execPath : 'pnpm';
-const args = npmExecPath
-  ? [npmExecPath, 'exec', 'secretlint', ...stagedFiles]
-  : ['exec', 'secretlint', ...stagedFiles];
+const pnpm = pnpmInvocation(process.env.npm_execpath, process.execPath);
 
-exec(command, args, {
+exec(pnpm.command, [...pnpm.args, 'exec', 'secretlint', ...stagedFiles], {
   stdio: 'inherit',
 });
