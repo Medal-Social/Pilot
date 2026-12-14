@@ -31,7 +31,14 @@ describe('repo guardrails', () => {
     });
     expect(pkg.scripts?.['secret:lint']).toContain('secretlint');
     expect(pkg.scripts?.['secret:lint-staged']).toContain('secretlint');
-    expect(pkg.engines?.node).toBe('>=24.0.0 <25');
+    expect(pkg.engines?.node).toBe('>=26.13.0 <27');
+  });
+
+  it('pins the dev Node version and keeps the published CLI on both LTS lines', () => {
+    const cli = readJson<{ engines?: { node?: string } }>('packages/cli/package.json');
+
+    expect(read('.nvmrc').trim()).toMatch(/^26\.\d+\.\d+$/);
+    expect(cli.engines?.node).toBe('>=24.0.0 <27');
   });
 
   it('uses contributor hooks for lint-staged, commitlint, tests, and secret scanning', () => {
