@@ -1,5 +1,13 @@
 # @medalsocial/pilot
 
+## 0.7.7
+
+### Patch Changes
+
+- [#212](https://github.com/Medal-Social/Pilot/pull/212) [`3c2ea0d`](https://github.com/Medal-Social/Pilot/commit/3c2ea0d8be8287fc6df3834eba7c0369026bb447) Thanks [@medal-approvals](https://github.com/apps/medal-approvals)! - Support Node 26 LTS (engines now >=24 <27)
+  
+  Refs: [#205](https://github.com/Medal-Social/Pilot/issues/205)
+
 ## 0.7.6
 
 ### Patch Changes
