@@ -806,7 +806,7 @@ function buildLandingPage(): Response {
 
     <footer>
       <p class="footer-copy">
-        &copy; ${year} <a href="https://medal.tv" target="_blank" rel="noopener">Medal Social</a>. Open source under MIT.
+        &copy; ${year} <a href="https://www.medalsocial.com" target="_blank" rel="noopener">Medal Social</a>. Open source under MIT.
       </p>
       <div class="footer-socials">
         <a href="https://www.linkedin.com/company/medalsocial/" class="social-link" target="_blank" rel="noopener" aria-label="LinkedIn">
